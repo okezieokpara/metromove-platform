@@ -4,11 +4,21 @@ metadata:
   name: wallet-service
 spec:
   replicas: 1
+  # Recreate, not RollingUpdate: the ReadWriteOnce volume can only be
+  # attached to one pod, so a surge pod would hang waiting for it.
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 300
+  strategy:
+    type: Recreate
   template:
     spec:
       containers:
         - name: app
           image: ghcr.io/stefanprodan/podinfo:6.7.0
+          ports:
+            - containerPort: 9898
+          readinessProbe:
+            httpGet: { path: /readyz, port: 9898 }
           env:
             - name: PODINFO_UI_MESSAGE
               value: "MetroMove wallet-service (restricted data stand-in)"

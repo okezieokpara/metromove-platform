@@ -4,6 +4,16 @@ metadata:
   name: sample-service
 spec:
   replicas: 1
+  # Zero-downtime rollout: bring a new pod up and wait for it to be ready
+  # before taking an old one down. ArgoCD sync triggers the rollout.
+  revisionHistoryLimit: 5
+  minReadySeconds: 10
+  progressDeadlineSeconds: 300
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   template:
     spec:
       containers:
