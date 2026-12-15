@@ -19,7 +19,7 @@ spec:
     spec:
       project: metromove
       source:
-        repoURL: https://github.com/TODO/metromove-platform.git
+        repoURL: https://github.com/okezieokpara/metromove-platform.git
         targetRevision: main
         path: "apps/sample-service/overlays/{{ index .metadata.labels \"metromove.io/provider\" }}"
       destination:
