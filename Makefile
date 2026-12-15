@@ -1,7 +1,7 @@
 LAGOON := kind-lagoon
 AWS    := kind-aws
 
-.PHONY: up sync test evidence demo-deny down render argocd-ui
+.PHONY: up sync test evidence demo-deny failover failback failover-status down render argocd-ui
 up:
 	./scripts/bootstrap.sh
 
@@ -25,7 +25,18 @@ evidence:
 
 demo-deny:
 	@echo "Applying wallet-service base (no failover approval) to the secondary. Expect a deny:"
-	-kustomize build apps/wallet-service/base | kubectl --context $(AWS) apply -f -
+	@kubectl --context $(AWS) create namespace wallet --dry-run=client -o yaml | kubectl --context $(AWS) apply -f - >/dev/null
+	-kustomize build apps/wallet-service/base | kubectl --context $(AWS) apply --dry-run=server -f -
+
+# Failover runbook (Part 1, section 4). TICKET is required.
+failover:
+	@./scripts/failover.sh failover "$(TICKET)"
+
+failback:
+	@./scripts/failover.sh failback
+
+failover-status:
+	@./scripts/failover.sh status
 
 argocd-ui:
 	@echo "ArgoCD: https://localhost:8080  user: admin  password:"

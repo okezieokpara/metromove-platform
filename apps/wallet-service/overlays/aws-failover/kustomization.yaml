@@ -9,4 +9,6 @@ labels:
       metromove.io/provider: aws
 commonAnnotations:
   metromove.io/approved-failover: "true"
-  metromove.io/failover-ticket: "CHG-0000"   # TODO: real change ticket at failover time
+  # Placeholder. The wallet-service ApplicationSet replaces it with the ticket
+  # passed to make failover TICKET=... (stored on the AWS cluster secret).
+  metromove.io/failover-ticket: "CHG-0000"

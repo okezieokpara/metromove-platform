@@ -51,6 +51,7 @@ metadata:
     argocd.argoproj.io/secret-type: cluster
     metromove.io/provider: lagoon
     metromove.io/role: primary
+    metromove.io/active: "true"   # runs restricted workloads; see make failover
 type: Opaque
 stringData:
   name: lagoon
@@ -74,5 +75,13 @@ for c in lagoon aws; do
     --set upgrade.legacyPolicyCheck.enabled=false \
     --wait --timeout 10m
 done
+
+echo ">> Preload the demo image into both clusters (slow ghcr.io pulls time out otherwise)"
+IMAGE=ghcr.io/stefanprodan/podinfo:6.7.0
+if docker pull -q "$IMAGE" >/dev/null; then
+  for c in lagoon aws; do
+    kind load docker-image "$IMAGE" --name "$c" || echo "   kind load failed on $c; nodes will pull it themselves"
+  done
+fi
 
 echo "Done. Next: make sync"

@@ -1,4 +1,6 @@
 # One definition, both clusters. Per-provider differences live in overlays/<provider>.
+# During a failover (secondary labelled metromove.io/active=true) AWS scales up
+# to carry the primary's load.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -28,3 +30,12 @@ spec:
       syncPolicy:
         automated: { prune: true, selfHeal: true }
         syncOptions: [CreateNamespace=true]
+  templatePatch: |
+    {{- if and (eq (index .metadata.labels "metromove.io/role") "secondary") (eq (index .metadata.labels "metromove.io/active" | default "") "true") }}
+    spec:
+      source:
+        kustomize:
+          replicas:
+            - name: sample-service
+              count: 3
+    {{- end }}

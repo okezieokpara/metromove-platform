@@ -12,6 +12,16 @@ spec:
     type: Recreate
   template:
     spec:
+      # podinfo's image sets USER app (non-numeric), so the kubelet cannot verify
+      # runAsNonRoot on its own. Pin the image's real IDs (uid 100, gid 101).
+      # fsGroup makes the wallet-data volume writable by that group.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: app
           image: ghcr.io/stefanprodan/podinfo:6.7.0
@@ -29,8 +39,10 @@ spec:
             - name: data
               mountPath: /data
           securityContext:
-            runAsNonRoot: true
+            readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
       volumes:
         - name: data
           persistentVolumeClaim:

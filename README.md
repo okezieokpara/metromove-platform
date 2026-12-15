@@ -26,10 +26,46 @@ make up        # create both clusters, install ArgoCD and Kyverno, register clus
 make sync      # apply the ArgoCD project and ApplicationSets
 make test      # policy unit tests + manifest validation (same as CI)
 make evidence  # write an evidence bundle to ./evidence
-make demo-deny # show the policy blocking wallet-service on the secondary
+make demo-deny # show the policy blocking wallet-service on the secondary (server-side dry run)
+make failover TICKET=CHG-1234  # fail wallet-service over to AWS (see below)
+make failback  # bring it back to Lagoon
+make failover-status  # cluster labels, Applications, wallet on each cluster
 make argocd-ui # print the ArgoCD admin password and open the UI on https://localhost:8080
 make down      # delete both clusters
 ```
+
+### Failover and failback demo
+
+Which cluster runs the restricted `wallet-service` is set by labels on the ArgoCD cluster secrets on `kind-lagoon`, so the switch is a GitOps change that ArgoCD carries out and Kyverno checks. It follows the Part 1 runbook.
+
+| Label or annotation on the cluster secret | Normal | Failed over |
+|---|---|---|
+| `cluster-lagoon` label `metromove.io/active` | `"true"` | `"false"` (wallet scaled to 0, PVC kept) |
+| `cluster-aws` label `metromove.io/active` | absent | `"true"` |
+| `cluster-aws` annotation `metromove.io/failover-ticket` | absent | the change ticket |
+
+```bash
+make failover TICKET=CHG-1234   # refuses to run without TICKET
+make failover-status
+make failback
+```
+
+`make failover` records the ticket on `cluster-aws` and labels it active. The `wallet-service` ApplicationSet then generates `wallet-service-aws` from `apps/wallet-service/overlays/aws-failover` and passes the ticket in as `metromove.io/failover-ticket` (ArgoCD `kustomize.commonAnnotations`). Kyverno on AWS admits the Deployment and PVC only because they carry the approval annotation and that ticket. Lagoon's copy is scaled to 0 and `sample-service-aws` scales to 3 replicas. The database promotion and the Cloudflare traffic switch are printed as steps; there is nothing to switch locally.
+
+`make failback` scales Lagoon back up and waits for it, then removes the AWS label and ticket. ArgoCD deletes `wallet-service-aws`, and its resources finalizer prunes the AWS Deployment and PVC, so no restricted data stays on AWS.
+
+What to watch:
+
+- ArgoCD UI (`make argocd-ui`): `wallet-service-aws` appears with path `overlays/aws-failover`, then disappears on failback. `wallet-service-lagoon` shows replicas 0 while failed over.
+- kubectl:
+
+```bash
+kubectl --context kind-lagoon -n argocd get applications -w
+kubectl --context kind-aws -n wallet get deploy,pods,pvc -w
+kubectl --context kind-aws -n wallet get deploy wallet-service -o jsonpath='{.spec.template.metadata.annotations}'
+```
+
+ApplicationSet changes apply with `make sync`. The manifests under `apps/` and `kyverno/` are read from GitHub `main`, so push before relying on changes there.
 
 ### ArgoCD login
 

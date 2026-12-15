@@ -1,5 +1,7 @@
-# Restricted data: deploys to the primary only. The aws-failover overlay is
-# applied only by an approved failover (see Part 1, section 4).
+# Restricted data. Lagoon (primary) always has an Application; AWS (secondary)
+# gets one only while its cluster secret is labelled metromove.io/active=true,
+# which `make failover TICKET=...` sets and `make failback` removes.
+# See Part 1, section 4 (failover runbook).
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -8,13 +10,23 @@ metadata:
 spec:
   goTemplate: true
   generators:
+    # Primary: always present. Scaled to zero while failed over (active=false),
+    # so its PVC and data stay in Nigeria for failback.
     - clusters:
         selector:
           matchLabels:
             metromove.io/role: primary
+    # Secondary: only during an approved failover.
+    - clusters:
+        selector:
+          matchLabels:
+            metromove.io/role: secondary
+            metromove.io/active: "true"
   template:
     metadata:
       name: "wallet-service-{{ .name }}"
+      # Deleting the AWS Application on failback also deletes its workload and PVC.
+      finalizers: [resources-finalizer.argocd.argoproj.io]
     spec:
       project: metromove
       source:
@@ -27,3 +39,22 @@ spec:
       syncPolicy:
         automated: { prune: true, selfHeal: true }
         syncOptions: [CreateNamespace=true]
+  templatePatch: |
+    {{- if eq (index .metadata.labels "metromove.io/role") "secondary" }}
+    spec:
+      source:
+        path: apps/wallet-service/overlays/aws-failover
+        kustomize:
+          forceCommonAnnotations: true   # override the overlay's placeholder
+          # The change ticket comes from the cluster secret annotation, so the
+          # Kyverno policy on AWS sees the real ticket, not the overlay placeholder.
+          commonAnnotations:
+            metromove.io/failover-ticket: {{ index .metadata.annotations "metromove.io/failover-ticket" | default "" | quote }}
+    {{- else if eq (index .metadata.labels "metromove.io/active" | default "true") "false" }}
+    spec:
+      source:
+        kustomize:
+          replicas:
+            - name: wallet-service
+              count: 0
+    {{- end }}
