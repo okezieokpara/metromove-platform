@@ -60,9 +60,19 @@ EOF
 echo ">> Kyverno on both clusters"
 helm repo add kyverno https://kyverno.github.io/kyverno/ >/dev/null 2>&1 || true
 helm repo update kyverno >/dev/null   # only this repo, so unrelated local repos cannot break the run
+# legacyPolicyCheck: the chart's pre-install Job scans for old kyverno.io policies.
+# These clusters are new and our policies use policies.kyverno.io, so skip it; on a
+# slow network its image pull also overruns the Job's 120 s deadline.
 for c in lagoon aws; do
+  # Clear a half-finished release left by an earlier failed run.
+  if helm status kyverno -n kyverno --kube-context "kind-$c" >/dev/null 2>&1 &&
+     ! helm status kyverno -n kyverno --kube-context "kind-$c" | grep -q 'STATUS: deployed'; then
+    helm uninstall kyverno -n kyverno --kube-context "kind-$c" --wait || true
+  fi
   helm upgrade --install kyverno kyverno/kyverno -n kyverno --create-namespace \
-    --kube-context "kind-$c" --wait
+    --kube-context "kind-$c" \
+    --set upgrade.legacyPolicyCheck.enabled=false \
+    --wait --timeout 10m
 done
 
 echo "Done. Next: make sync"

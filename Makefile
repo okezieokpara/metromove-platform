@@ -1,7 +1,7 @@
 LAGOON := kind-lagoon
 AWS    := kind-aws
 
-.PHONY: up sync test evidence demo-deny down render
+.PHONY: up sync test evidence demo-deny down render argocd-ui
 up:
 	./scripts/bootstrap.sh
 
@@ -26,6 +26,11 @@ evidence:
 demo-deny:
 	@echo "Applying wallet-service base (no failover approval) to the secondary. Expect a deny:"
 	-kustomize build apps/wallet-service/base | kubectl --context $(AWS) apply -f -
+
+argocd-ui:
+	@echo "ArgoCD: https://localhost:8080  user: admin  password:"
+	@kubectl --context $(LAGOON) -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+	kubectl --context $(LAGOON) -n argocd port-forward svc/argocd-server 8080:443
 
 down:
 	kind delete cluster --name lagoon

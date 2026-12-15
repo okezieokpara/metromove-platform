@@ -27,8 +27,21 @@ make sync      # apply the ArgoCD project and ApplicationSets
 make test      # policy unit tests + manifest validation (same as CI)
 make evidence  # write an evidence bundle to ./evidence
 make demo-deny # show the policy blocking wallet-service on the secondary
+make argocd-ui # print the ArgoCD admin password and open the UI on https://localhost:8080
 make down      # delete both clusters
 ```
+
+### ArgoCD login
+
+The username is `admin`. ArgoCD generates the password at install and stores it in a secret on `kind-lagoon`; nothing is committed to this repo, and it changes each time the cluster is rebuilt. `make argocd-ui` prints it and starts the port-forward, or by hand:
+
+```bash
+kubectl --context kind-lagoon -n argocd get secret argocd-initial-admin-secret \
+  -o jsonpath='{.data.password}' | base64 -d; echo
+kubectl --context kind-lagoon -n argocd port-forward svc/argocd-server 8080:443
+```
+
+Open `https://localhost:8080` and accept the self-signed certificate warning.
 
 ## Layout
 
@@ -63,8 +76,8 @@ infra/             optional IaC (not built)
 
 ## Left out on purpose
 
-- TODO
+- **Standby ArgoCD on the secondary.** Locally there is one ArgoCD, on `kind-lagoon`, managing both clusters. If the primary is lost, nothing manages the secondary. Part 1 adds a standby ArgoCD on EKS reading the same repo, scaled to zero and started by the failover runbook. Left out here to keep the demo to one control point.
 
 ## What I would do with more time
-
-- TODO
+- Write the terraform to create the EKS cluster
+- Local cluster setup with terraform using multipass
