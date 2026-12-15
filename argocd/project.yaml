@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: metromove
+  namespace: argocd
+spec:
+  description: MetroMove workloads across Lagoon Cloud (primary) and AWS (secondary)
+  sourceRepos:
+    - "*"   # TODO: pin to the repo URL
+  destinations:
+    - name: lagoon
+      namespace: "*"
+    - name: aws
+      namespace: "*"
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: policies.kyverno.io
+      kind: ValidatingPolicy

@@ -1,0 +1,30 @@
+# One definition, both clusters. Per-provider differences live in overlays/<provider>.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: sample-service
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - clusters:
+        selector:
+          matchExpressions:
+            - key: metromove.io/provider
+              operator: In
+              values: [lagoon, aws]
+  template:
+    metadata:
+      name: "sample-service-{{ .name }}"
+    spec:
+      project: metromove
+      source:
+        repoURL: https://github.com/TODO/metromove-platform.git
+        targetRevision: main
+        path: "apps/sample-service/overlays/{{ index .metadata.labels \"metromove.io/provider\" }}"
+      destination:
+        name: "{{ .name }}"
+        namespace: metromove
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true]

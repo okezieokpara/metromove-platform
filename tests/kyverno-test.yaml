@@ -1,0 +1,42 @@
+# Run: kyverno test tests
+# Autogen rules for Deployments report under the same policy name.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: restricted-data-on-secondary
+policies:
+  - ../kyverno/base/restrict-restricted-data.yaml
+resources:
+  - resources.yaml
+context: context-secondary.yaml
+results:
+  - policy: restrict-restricted-data-to-primary
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [wallet-no-approval]
+    result: fail
+  - policy: restrict-restricted-pvc-to-primary
+    isValidatingPolicy: true
+    kind: PersistentVolumeClaim
+    resources: [wallet-data-no-approval]
+    result: fail
+  - policy: restrict-restricted-data-to-primary
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [wallet-approved-failover]
+    result: pass
+  - policy: restrict-restricted-data-to-primary
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [wallet-approval-no-ticket]
+    result: fail
+  - policy: restrict-restricted-data-to-primary
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [wallet-deploy-no-approval]
+    result: fail
+  - policy: restrict-restricted-data-to-primary
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [wallet-deploy-approved]
+    result: pass

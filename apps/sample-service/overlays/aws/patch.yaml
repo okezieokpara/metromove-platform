@@ -1,0 +1,14 @@
+# Secondary: warm standby, scaled down until failover.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sample-service
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: app
+          env:
+            - name: PODINFO_UI_MESSAGE
+              value: "MetroMove sample-service on AWS (secondary)"

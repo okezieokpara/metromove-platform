@@ -1,0 +1,95 @@
+# Kyverno 1.20 CEL policies (replace the legacy ClusterPolicy, which 1.20 refuses).
+# Autogen only works on a Pod-only policy with no objectSelector, so Pods and
+# their controllers live here and PVCs are in the second document. The label
+# test is a matchCondition, which autogen rewrites onto the pod template.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-restricted-data-to-primary
+  annotations:
+    policies.kyverno.io/title: Keep wallet and payment data on the primary (Nigeria)
+    policies.kyverno.io/category: Data Residency
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >-
+      Workloads and storage labelled metromove.io/data-class=restricted may run
+      on a secondary cluster only when annotated as an approved failover with a
+      change ticket. Maps to ISO 27001:2022 A.5.34 and A.5.23, partner bank
+      residency requirement, and NDPA 2023.
+spec:
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: true
+  autogen:
+    podControllers:
+      controllers: [deployments, statefulsets, jobs, cronjobs]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchConditions:
+    - name: restricted-data-class
+      expression: object.metadata.?labels["metromove.io/data-class"].orValue("") == "restricted"
+  variables:
+    # Set per cluster by the kyverno/overlays/* patch (primary or secondary).
+    - name: role
+      expression: >-
+        resource.Get("v1", "configmaps", "kyverno", "cluster-identity").data.role
+    - name: annotations
+      expression: object.metadata.?annotations.orValue({})
+  validations:
+    # Only the secondary needs approval; the primary always passes.
+    - expression: >-
+        variables.role != "secondary" || (
+        variables.annotations[?"metromove.io/approved-failover"].orValue("") == "true" &&
+        variables.annotations[?"metromove.io/failover-ticket"].orValue("") != "")
+      message: >-
+        Restricted (wallet/payment) data must stay on the primary cluster in
+        Nigeria. To run here, set metromove.io/approved-failover="true" and
+        metromove.io/failover-ticket.
+---
+# Same rule for storage. PVCs have no pod template, so no autogen here.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-restricted-pvc-to-primary
+  annotations:
+    policies.kyverno.io/title: Keep wallet and payment storage on the primary (Nigeria)
+    policies.kyverno.io/category: Data Residency
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >-
+      PersistentVolumeClaims labelled metromove.io/data-class=restricted may be
+      created on a secondary cluster only as an approved failover with a change
+      ticket. Maps to ISO 27001:2022 A.5.34 and A.5.23, partner bank residency
+      requirement, and NDPA 2023.
+spec:
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [persistentvolumeclaims]
+    objectSelector:
+      matchLabels:
+        metromove.io/data-class: restricted
+  variables:
+    - name: role
+      expression: >-
+        resource.Get("v1", "configmaps", "kyverno", "cluster-identity").data.role
+    - name: annotations
+      expression: object.metadata.?annotations.orValue({})
+  validations:
+    - expression: >-
+        variables.role != "secondary" || (
+        variables.annotations[?"metromove.io/approved-failover"].orValue("") == "true" &&
+        variables.annotations[?"metromove.io/failover-ticket"].orValue("") != "")
+      message: >-
+        Restricted (wallet/payment) data must stay on the primary cluster in
+        Nigeria. To run here, set metromove.io/approved-failover="true" and
+        metromove.io/failover-ticket.

@@ -1,0 +1,12 @@
+# Applied only during an approved failover. Without these annotations the
+# residency policy denies the workload on the secondary cluster.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+labels:
+  - pairs:
+      metromove.io/provider: aws
+commonAnnotations:
+  metromove.io/approved-failover: "true"
+  metromove.io/failover-ticket: "CHG-0000"   # TODO: real change ticket at failover time

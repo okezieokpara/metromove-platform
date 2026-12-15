@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Creates two kind clusters, installs ArgoCD on the primary and Kyverno on both,
+# and registers the secondary with ArgoCD. Local only: creates no cloud resources.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+for c in lagoon aws; do
+  kind get clusters | grep -qx "$c" || kind create cluster --config "clusters/kind-$c.yaml"
+done
+
+echo ">> ArgoCD on kind-lagoon"
+kubectl --context kind-lagoon create namespace argocd --dry-run=client -o yaml | kubectl --context kind-lagoon apply -f -
+kubectl --context kind-lagoon apply -n argocd \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+kubectl --context kind-lagoon -n argocd rollout status deploy/argocd-server --timeout=300s
+
+echo ">> Register kind-aws with ArgoCD (internal docker network address)"
+AWS_SERVER="https://aws-control-plane:6443"
+KCFG=$(kind get kubeconfig --name aws --internal)
+CA=$(echo "$KCFG"   | awk '/certificate-authority-data/ {print $2}')
+CERT=$(echo "$KCFG" | awk '/client-certificate-data/ {print $2}')
+KEY=$(echo "$KCFG"  | awk '/client-key-data/ {print $2}')
+cat <<EOF | kubectl --context kind-lagoon apply -f -
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cluster-aws
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: cluster
+    metromove.io/provider: aws
+    metromove.io/role: secondary
+type: Opaque
+stringData:
+  name: aws
+  server: ${AWS_SERVER}
+  config: |
+    {"tlsClientConfig": {"caData": "${CA}", "certData": "${CERT}", "keyData": "${KEY}"}}
+EOF
+
+echo ">> Label the in-cluster (lagoon) entry"
+cat <<EOF | kubectl --context kind-lagoon apply -f -
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cluster-lagoon
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: cluster
+    metromove.io/provider: lagoon
+    metromove.io/role: primary
+type: Opaque
+stringData:
+  name: lagoon
+  server: https://kubernetes.default.svc
+EOF
+
+echo ">> Kyverno on both clusters"
+helm repo add kyverno https://kyverno.github.io/kyverno/ >/dev/null 2>&1 || true
+helm repo update >/dev/null
+for c in lagoon aws; do
+  helm upgrade --install kyverno kyverno/kyverno -n kyverno --create-namespace \
+    --kube-context "kind-$c" --wait
+done
+
+echo "Done. Next: make sync"

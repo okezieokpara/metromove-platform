@@ -1,0 +1,29 @@
+# Residency policy + cluster identity, per provider.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: platform-kyverno
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - clusters:
+        selector:
+          matchExpressions:
+            - key: metromove.io/provider
+              operator: In
+              values: [lagoon, aws]
+  template:
+    metadata:
+      name: "platform-kyverno-{{ .name }}"
+    spec:
+      project: metromove
+      source:
+        repoURL: https://github.com/TODO/metromove-platform.git
+        targetRevision: main
+        path: "kyverno/overlays/{{ index .metadata.labels \"metromove.io/provider\" }}"
+      destination:
+        name: "{{ .name }}"
+        namespace: kyverno
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }

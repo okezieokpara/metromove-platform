@@ -1,0 +1,4 @@
+evidence/
+rendered/
+*.kubeconfig
+.DS_Store

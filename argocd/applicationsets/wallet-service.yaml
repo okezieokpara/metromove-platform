@@ -1,0 +1,29 @@
+# Restricted data: deploys to the primary only. The aws-failover overlay is
+# applied only by an approved failover (see Part 1, section 4).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: wallet-service
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - clusters:
+        selector:
+          matchLabels:
+            metromove.io/role: primary
+  template:
+    metadata:
+      name: "wallet-service-{{ .name }}"
+    spec:
+      project: metromove
+      source:
+        repoURL: https://github.com/TODO/metromove-platform.git
+        targetRevision: main
+        path: apps/wallet-service/overlays/lagoon
+      destination:
+        name: "{{ .name }}"
+        namespace: wallet
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true]

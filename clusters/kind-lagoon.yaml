@@ -1,0 +1,15 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: lagoon
+nodes:
+  - role: control-plane
+    labels:
+      metromove.io/provider: lagoon
+  - role: worker
+    labels:
+      metromove.io/provider: lagoon
+      topology.kubernetes.io/zone: lagos-dc1
+  - role: worker
+    labels:
+      metromove.io/provider: lagoon
+      topology.kubernetes.io/zone: lagos-dc2

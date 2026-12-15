@@ -1,0 +1,68 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wallet-no-approval
+  labels: { metromove.io/data-class: restricted }
+spec:
+  containers: [{ name: app, image: ghcr.io/stefanprodan/podinfo:6.7.0 }]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: wallet-data-no-approval
+  labels: { metromove.io/data-class: restricted }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wallet-approved-failover
+  labels: { metromove.io/data-class: restricted }
+  annotations:
+    metromove.io/approved-failover: "true"
+    metromove.io/failover-ticket: CHG-1234
+spec:
+  containers: [{ name: app, image: ghcr.io/stefanprodan/podinfo:6.7.0 }]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wallet-approval-no-ticket
+  labels: { metromove.io/data-class: restricted }
+  annotations:
+    metromove.io/approved-failover: "true"
+spec:
+  containers: [{ name: app, image: ghcr.io/stefanprodan/podinfo:6.7.0 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wallet-deploy-no-approval
+  labels: { metromove.io/data-class: restricted }
+spec:
+  selector:
+    matchLabels: { app: wallet-deploy-no-approval }
+  template:
+    metadata:
+      labels: { app: wallet-deploy-no-approval, metromove.io/data-class: restricted }
+    spec:
+      containers: [{ name: app, image: ghcr.io/stefanprodan/podinfo:6.7.0 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wallet-deploy-approved
+  labels: { metromove.io/data-class: restricted }
+spec:
+  selector:
+    matchLabels: { app: wallet-deploy-approved }
+  template:
+    metadata:
+      labels: { app: wallet-deploy-approved, metromove.io/data-class: restricted }
+      annotations:
+        metromove.io/approved-failover: "true"
+        metromove.io/failover-ticket: CHG-1234
+    spec:
+      containers: [{ name: app, image: ghcr.io/stefanprodan/podinfo:6.7.0 }]
