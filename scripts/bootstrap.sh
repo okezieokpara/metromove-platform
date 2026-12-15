@@ -10,7 +10,9 @@ done
 
 echo ">> ArgoCD on kind-lagoon"
 kubectl --context kind-lagoon create namespace argocd --dry-run=client -o yaml | kubectl --context kind-lagoon apply -f -
-kubectl --context kind-lagoon apply -n argocd \
+# Server-side apply: the ApplicationSet CRD is too large for the client-side
+# last-applied-configuration annotation (262144-byte limit).
+kubectl --context kind-lagoon apply --server-side --force-conflicts -n argocd \
   -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
 kubectl --context kind-lagoon -n argocd rollout status deploy/argocd-server --timeout=300s
 
@@ -57,7 +59,7 @@ EOF
 
 echo ">> Kyverno on both clusters"
 helm repo add kyverno https://kyverno.github.io/kyverno/ >/dev/null 2>&1 || true
-helm repo update >/dev/null
+helm repo update kyverno >/dev/null   # only this repo, so unrelated local repos cannot break the run
 for c in lagoon aws; do
   helm upgrade --install kyverno kyverno/kyverno -n kyverno --create-namespace \
     --kube-context "kind-$c" --wait
